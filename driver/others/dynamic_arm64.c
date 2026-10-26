@@ -48,6 +48,7 @@
 #if (defined OS_LINUX || defined OS_ANDROID)
 #include <asm/hwcap.h>
 #include <sys/auxv.h>
+#include <sys/prctl.h>
 #endif
 
 #ifdef __APPLE__
@@ -550,7 +551,27 @@ static gotoblas_t *get_coretype(void) {
 
 #ifndef NO_SVE
   if ((getauxval(AT_HWCAP) & HWCAP_SVE)) {
-    return &gotoblas_ARMV8SVE;
+	int veclen;
+#ifdef __ARM_FEATURE_SVE
+	asm("cntw %[SIZE_]" : [SIZE_] "=r" (veclen) : : );
+#elif defined(OS_LINUX)
+	veclen = prctl(PR_SVE_GET_VL);
+    if (veclen > -1 ) veclen &= PR_SVE_VL_MASK;
+    else veclen = 4;
+#else
+    veclen = 4;
+#endif
+    switch(veclen) {
+	case 4:
+	    return &gotoblas_ARMV8SVE;
+	    break;
+	case 8:
+	    return &gotoblas_NEOVERSEV1;
+	    break;
+	case 16:
+	default:
+	    return &gotoblas_A64FX;
+    }
   }
 #endif
 
